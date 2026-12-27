@@ -1,0 +1,6 @@
+{
+  "name": "Arremesso -W",
+  "description": "Jogo mobile de duelos de arremesso com física balística, habilidades no ar e personagens únicos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

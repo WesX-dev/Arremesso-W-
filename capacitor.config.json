@@ -1,0 +1,15 @@
+{
+  "appId": "com.arremessow.game",
+  "appName": "Arremesso -W",
+  "webDir": "dist",
+  "backgroundColor": "#040915",
+  "android": {
+    "backgroundColor": "#040915",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

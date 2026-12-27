@@ -1,0 +1,339 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        ('email' in request.auth.token
+          && request.auth.token.email is string
+          && request.auth.token.email.lower() == 'wesleisdtlhps7@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && url.size() <= 512 && (url == '' || url.matches('^https://.*'));
+    }
+
+    function okInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function okAttr4(m, maxVal) {
+      return m is map
+        && m.size() == 4
+        && m.keys().hasOnly(['attack', 'defense', 'damage', 'aim'])
+        && m.attack is int && m.attack >= 0 && m.attack <= maxVal
+        && m.defense is int && m.defense >= 0 && m.defense <= maxVal
+        && m.damage is int && m.damage >= 0 && m.damage <= maxVal
+        && m.aim is int && m.aim >= 0 && m.aim <= maxVal;
+    }
+
+    function isValidPublicProfileCosmetics(d) {
+      return ('' + d.selectedCharacter + d.selectedWeapon + d.selectedDeathEffect
+          + d.selectedFrame + d.selectedProfileEffect + d.selectedTitle).size() <= 200
+        && (!('selectedWeaponSkin' in d) || d.selectedWeaponSkin in ['default', 'gold', 'diamond'])
+        && (!('selectedPet' in d) || (d.selectedPet is string && d.selectedPet.size() <= 24))
+        && (!('selectedPetPendant' in d) || d.selectedPetPendant in ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'vip_letter'])
+        && (!('selectedPetPendantLetter' in d) || (d.selectedPetPendantLetter is string && d.selectedPetPendantLetter.size() <= 1))
+        && (!('selectedPetMatches' in d) || okInt(d.selectedPetMatches, 1000000))
+        && (!('selectedOutfit' in d) || (d.selectedOutfit is string && d.selectedOutfit.size() <= 32))
+        && (!('selectedOutfitColor' in d) || (d.selectedOutfitColor is string && d.selectedOutfitColor.size() <= 24))
+        && (!('selectedEyes' in d) || (d.selectedEyes is string && d.selectedEyes.size() <= 32))
+        && (!('selectedMouth' in d) || (d.selectedMouth is string && d.selectedMouth.size() <= 32))
+        && (!('selectedEarring' in d) || (d.selectedEarring is string && d.selectedEarring.size() <= 32))
+        && (!('selectedHat' in d) || (d.selectedHat is string && d.selectedHat.size() <= 32))
+        && (!('selectedHair' in d) || (d.selectedHair is string && d.selectedHair.size() <= 32))
+        && (!('selectedHairColor' in d) || (d.selectedHairColor is string && d.selectedHairColor.size() <= 24))
+        && (!('selectedWings' in d) || (d.selectedWings is string && d.selectedWings.size() <= 32))
+        && (!('characterAttributes' in d) || okAttr4(d.characterAttributes, 50));
+    }
+
+    function isValidPublicProfileStats(d) {
+      return (d.wins + d.losses + d.kills + d.deaths + d.matchesPlayed
+          + d.rankedWins + d.rankedMatches + d.headshots + d.longestHitMeters) is int
+        && d.wins >= 0 && d.losses >= 0 && d.kills >= 0 && d.deaths >= 0
+        && d.matchesPlayed >= 0 && d.rankedWins >= 0 && d.rankedMatches >= 0
+        && d.headshots >= 0 && d.longestHitMeters >= 0
+        && d.isPublic is bool
+        && d.updatedAt == request.time;
+    }
+
+    function isValidPublicProfile(userId) {
+      let d = incoming();
+      return d.keys().hasOnly([
+        'uid', 'nick', 'photoUrl', 'level', 'xp', 'rankPoints', 'peakRankPoints', 'championCount',
+        'vipLevel', 'selectedCharacter', 'selectedWeapon', 'selectedWeaponSkin',
+        'selectedDeathEffect', 'selectedFrame', 'selectedProfileEffect', 'selectedTitle',
+        'selectedPet', 'selectedPetPendant', 'selectedPetPendantLetter', 'selectedPetMatches',
+        'selectedOutfit', 'selectedOutfitColor', 'selectedEyes', 'selectedMouth',
+        'selectedEarring', 'selectedHat', 'selectedHair', 'selectedHairColor', 'selectedWings',
+        'characterAttributes',
+        'wins', 'losses', 'kills', 'deaths', 'matchesPlayed',
+        'rankedWins', 'rankedMatches', 'headshots', 'longestHitMeters',
+        'isPublic', 'updatedAt'
+      ])
+      && d.uid == userId
+      && d.nick is string && d.nick.size() >= 1 && d.nick.size() <= 24
+      && isValidPhotoUrl(d.photoUrl)
+      && d.level is int && d.level >= 1 && d.level <= 999
+      && d.xp is int && d.xp >= 0 && d.xp <= 100000000
+      && d.rankPoints is int && d.rankPoints >= 0 && d.rankPoints <= 100000
+      && d.peakRankPoints is int && d.peakRankPoints >= 0 && d.peakRankPoints <= 100000
+      && (!('championCount' in d) || okInt(d.championCount, 999))
+      && d.vipLevel is int && d.vipLevel >= 0 && d.vipLevel <= 16
+      && isValidPublicProfileCosmetics(d)
+      && isValidPublicProfileStats(d);
+    }
+
+    function isValidPlayerSaveCore(d, userId) {
+      return d.uid == userId
+        && d.email is string && d.email.size() <= 160
+        && d.nick is string && d.nick.size() >= 1 && d.nick.size() <= 24
+        && isValidPhotoUrl(d.photoUrl)
+        && (d.coins + d.wDiamonds + d.gachaKeys + d.vipLevel + d.xp
+            + d.rankPoints + d.peakRankPoints + d.championCount + d.lastChampionSeason) is int
+        && d.coins >= 0 && d.coins <= 100000000
+        && d.wDiamonds >= 0 && d.wDiamonds <= 100000000
+        && d.gachaKeys >= 0 && d.gachaKeys <= 100000
+        && d.vipLevel >= 0 && d.vipLevel <= 16
+        && d.totalSpentBrl is number && d.totalSpentBrl >= 0
+        && d.xp >= 0 && d.rankPoints >= 0 && d.peakRankPoints >= 0
+        && d.championCount >= 0 && d.championCount <= 999
+        && d.lastChampionSeason >= 0 && d.lastChampionSeason <= 9999;
+    }
+
+    function isValidPlayerSaveSelections(d) {
+      return ('' + d.selectedCharacter + d.selectedWeapon + d.selectedDeathEffect
+        + d.selectedFrame + d.selectedProfileEffect + d.selectedTitle + d.selectedPet
+        + d.selectedMaleOutfit + d.selectedFemaleOutfit + d.selectedOutfitColor
+        + d.selectedEyes + d.selectedMouth + d.selectedEarring + d.selectedHat
+        + d.selectedHair + d.selectedHairColor + d.selectedWings).size() <= 544
+        && (!('selectedChatBubble' in d) || (d.selectedChatBubble is string && d.selectedChatBubble in ['classic', 'neon_cyber', 'inferno_magma', 'ice_crystal', 'royal_gold', 'galaxy_prism']));
+    }
+
+    function isValidPlayerSaveInventory(d) {
+      return d.unlockedWeapons is list && d.unlockedGoldenWeapons is list
+        && d.unlockedDeathEffects is list && d.unlockedFrames is list
+        && d.unlockedProfileEffects is list && d.claimedTitles is list
+        && d.unlockedPets is list && d.unlockedOutfits is list
+        && d.unlockedOutfitColors is list && d.unlockedEyes is list
+        && d.unlockedMouths is list && d.unlockedEarrings is list
+        && d.unlockedHats is list && d.unlockedHairs is list
+        && d.unlockedHairColors is list && d.unlockedWings is list
+        && (d.unlockedWeapons.size() + d.unlockedGoldenWeapons.size()
+          + d.unlockedDeathEffects.size() + d.unlockedFrames.size()
+          + d.unlockedProfileEffects.size() + d.claimedTitles.size()
+          + d.unlockedPets.size() + d.unlockedOutfits.size()
+          + d.unlockedOutfitColors.size() + d.unlockedEyes.size()
+          + d.unlockedMouths.size() + d.unlockedEarrings.size()
+          + d.unlockedHats.size() + d.unlockedHairs.size()
+          + d.unlockedHairColors.size() + d.unlockedWings.size()) <= 750
+        && d.weaponKills is map && d.equippedWeaponSkins is map
+        && d.characterAttributes is map && d.characterAttributes.size() <= 4
+        && d.attributePearls is map && d.attributePearls.size() <= 4
+        && d.petMatches is map && d.equippedPetPendants is map && d.petPendantLetters is map
+        && (!('unlockedDiamondWeapons' in d) || (d.unlockedDiamondWeapons is list && d.unlockedDiamondWeapons.size() <= 100))
+        && (!('unlockedChatBubbles' in d) || (d.unlockedChatBubbles is list && d.unlockedChatBubbles.size() <= 20))
+        && (d.weaponKills.size() + d.equippedWeaponSkins.size()
+          + d.petMatches.size() + d.equippedPetPendants.size()
+          + d.petPendantLetters.size()) <= 300;
+    }
+
+    function isValidPlayerSaveStats(d) {
+      return (d.wins + d.losses + d.kills + d.deaths + d.matchesPlayed
+          + d.rankedWins + d.rankedMatches + d.headshots + d.longestHitMeters
+          + d.bestTrainingStreak + d.nickChangesUsed + d.characterChangesUsed) is int
+        && d.soundEnabled is bool
+        && d.friends is list && d.friends.size() <= 40
+        && d.blockedUsers is list && d.blockedUsers.size() <= 100
+        && (!('weeklyRewards' in d) || (d.weeklyRewards is map && d.weeklyRewards.size() <= 2))
+        && (!('pioneer2026Granted' in d) || d.pioneer2026Granted is bool)
+        && d.updatedAt == request.time;
+    }
+
+    function isValidPlayerSave(userId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+        'uid', 'email', 'nick', 'photoUrl',
+        'coins', 'wDiamonds', 'gachaKeys', 'vipLevel', 'totalSpentBrl',
+        'xp', 'rankPoints', 'peakRankPoints', 'championCount', 'lastChampionSeason',
+        'selectedCharacter', 'selectedWeapon', 'selectedDeathEffect',
+        'selectedFrame', 'selectedProfileEffect', 'selectedTitle', 'selectedPet',
+        'selectedMaleOutfit', 'selectedFemaleOutfit', 'selectedOutfitColor',
+        'selectedEyes', 'selectedMouth', 'selectedEarring', 'selectedHat', 'selectedHair', 'selectedHairColor', 'selectedWings', 'selectedChatBubble',
+        'unlockedWeapons', 'weaponKills', 'unlockedGoldenWeapons', 'unlockedDiamondWeapons', 'equippedWeaponSkins',
+        'characterAttributes', 'attributePearls',
+        'unlockedDeathEffects', 'unlockedFrames',
+        'unlockedProfileEffects', 'claimedTitles', 'unlockedPets',
+        'petMatches', 'equippedPetPendants', 'petPendantLetters',
+        'unlockedOutfits', 'unlockedOutfitColors',
+        'unlockedEyes', 'unlockedMouths', 'unlockedEarrings', 'unlockedHats', 'unlockedHairs', 'unlockedHairColors', 'unlockedWings', 'unlockedChatBubbles',
+        'wins', 'losses', 'kills', 'deaths', 'matchesPlayed',
+        'rankedWins', 'rankedMatches', 'headshots', 'longestHitMeters',
+        'bestTrainingStreak', 'nickChangesUsed', 'characterChangesUsed',
+        'soundEnabled', 'friends', 'blockedUsers',
+        'weeklyRewards', 'pioneer2026Granted', 'updatedAt'
+      ])
+      && isValidPlayerSaveCore(d, userId)
+      && isValidPlayerSaveSelections(d)
+      && isValidPlayerSaveInventory(d)
+      && isValidPlayerSaveStats(d);
+    }
+
+    function isValidPurchase() {
+      let d = incoming();
+      return d.keys().hasOnly([
+        'uid', 'nick', 'packageId', 'label', 'amountBrl',
+        'wDiamondsGranted', 'keysGranted', 'paymentMethod',
+        'vipLevelBefore', 'vipLevelAfter', 'createdAt'
+      ])
+      && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+      && d.nick is string && d.nick.size() >= 1 && d.nick.size() <= 24
+      && d.packageId is string && d.packageId.size() >= 1 && d.packageId.size() <= 48
+      && d.label is string && d.label.size() >= 1 && d.label.size() <= 80
+      && d.amountBrl is number && d.amountBrl >= 0.01 && d.amountBrl <= 50000
+      && okInt(d.wDiamondsGranted, 1000000)
+      && (!('keysGranted' in d) || okInt(d.keysGranted, 10000))
+      && (!('paymentMethod' in d) || d.paymentMethod in ['pix', 'credit_card', 'debit_card', 'boleto', 'wallet'])
+      && okInt(d.vipLevelBefore, 16)
+      && okInt(d.vipLevelAfter, 16)
+      && d.createdAt == request.time;
+    }
+
+    function isValidAdmin(userId) {
+      let d = incoming();
+      return d.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+      && d.uid == userId
+      && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+      && d.role == 'admin'
+      && d.createdAt == request.time;
+    }
+
+    function isValidReportCreate() {
+      let d = incoming();
+      return d.keys().hasAll([
+        'reporterUid', 'reporterNick', 'reportedUid', 'reportedNick',
+        'reason', 'details', 'context', 'status', 'createdAt'
+      ])
+      && d.keys().hasOnly([
+        'reporterUid', 'reporterNick', 'reportedUid', 'reportedNick',
+        'reason', 'details', 'context', 'status', 'createdAt'
+      ])
+      && d.reporterUid == request.auth.uid
+      && d.reporterNick is string && d.reporterNick.size() >= 1 && d.reporterNick.size() <= 24
+      && d.reportedUid is string && d.reportedUid.size() <= 128 && d.reportedUid != request.auth.uid
+      && d.reportedNick is string && d.reportedNick.size() >= 1 && d.reportedNick.size() <= 24
+      && d.reason in ['cheating', 'offensive_language', 'harassment', 'inappropriate_nick', 'match_sabotage', 'spam']
+      && d.details is string && d.details.size() <= 400
+      && d.context in ['profile', 'chat', 'room', 'match']
+      && d.status == 'pending'
+      && d.createdAt == request.time;
+    }
+
+    function isValidReportUpdate() {
+      let d = incoming();
+      let e = existing();
+      return d.keys().hasAll([
+        'reporterUid', 'reporterNick', 'reportedUid', 'reportedNick',
+        'reason', 'details', 'context', 'status', 'createdAt', 'updatedAt'
+      ])
+      && d.keys().hasOnly([
+        'reporterUid', 'reporterNick', 'reportedUid', 'reportedNick',
+        'reason', 'details', 'context', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ])
+      && d.diff(e).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+      && d.reporterUid == e.reporterUid
+      && d.reporterNick == e.reporterNick
+      && d.reportedUid == e.reportedUid
+      && d.reportedNick == e.reportedNick
+      && d.reason == e.reason
+      && d.details == e.details
+      && d.context == e.context
+      && d.createdAt == e.createdAt
+      && d.status in ['pending', 'reviewed', 'resolved', 'dismissed']
+      && (!('adminNote' in d) || (d.adminNote is string && d.adminNote.size() <= 240))
+      && d.updatedAt == request.time;
+    }
+
+    match /public_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin() || (resource != null && existing().isPublic == true));
+      allow list: if (existing().isPublic == true && request.query.limit != null && request.query.limit <= 100) || isAdmin();
+      allow create: if isValidId(userId) && (isVerifiedOwner(userId) || isAdmin()) && isValidPublicProfile(userId);
+      allow update: if isValidId(userId) && (isVerifiedOwner(userId) || isAdmin())
+        && isValidPublicProfile(userId)
+        && (!('uid' in existing()) || incoming().uid == existing().uid);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /player_saves/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && (isVerifiedOwner(userId) || isAdmin()) && isValidPlayerSave(userId);
+      allow update: if isValidId(userId) && (isVerifiedOwner(userId) || isAdmin())
+        && isValidPlayerSave(userId)
+        && (!('uid' in resource.data) || resource.data.uid == userId);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (isAdmin() || (resource != null && isOwner(existing().uid)));
+      allow list: if (isSignedIn() && existing().uid == request.auth.uid && request.query.limit != null && request.query.limit <= 50) || isAdmin();
+      allow create: if isValidId(purchaseId) && isVerified()
+        && (incoming().uid == request.auth.uid || isAdmin())
+        && isValidPurchase();
+      allow update: if false;
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdmin(userId);
+      allow update: if isValidId(userId) && isAdmin() && isValidAdmin(userId)
+        && (!('uid' in existing()) || incoming().uid == existing().uid);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (resource != null && isOwner(existing().reporterUid)));
+      allow list: if (isSignedIn() && existing().reporterUid == request.auth.uid && request.query.limit != null && request.query.limit <= 50) || isAdmin();
+      allow create: if isValidId(reportId) && isVerified() && isValidReportCreate();
+      allow update: if isValidId(reportId) && isAdmin() && isValidReportUpdate();
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
